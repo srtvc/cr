@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Railway CR Calculator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .duty-btn-active { background-color: #2563eb !important; color: white; border-color: #1e40af !important; }
+        .duty-label { font-size: 0.65rem; font-weight: 800; color: #1e40af; background: #eff6ff; padding: 2px 4px; border-radius: 4px; border: 1px solid #bfdbfe; }
+        .suggested-label { font-size: 0.65rem; font-weight: 700; color: #059669; background: #ecfdf5; padding: 2px 4px; border-radius: 4px; border: 1px solid #a7f3d0; opacity: 0.8; }
+        .row-suggested { background-color: #f0fdf4; }
+        .highlight-cr { border: 2.5px solid #9333ea !important; background-color: #faf5ff !important; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen pb-12">
+    <div class="max-w-4xl mx-auto px-4 pt-8">
+        <div class="bg-slate-800 text-white p-6 rounded-t-2xl shadow-lg flex justify-between items-end">
+            <div>
+                <h1 class="text-2xl font-bold">Railway CR Calculator</h1>
+                <p id="basisLabel" class="text-xs opacity-70 mt-1 font-mono uppercase tracking-wider"></p>
+            </div>
+        </div>
+
+        <div class="bg-white p-6 shadow-md border-b border-slate-100">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">Designation</label>
+                    <select id="designation" onchange="generateFortnight()" class="w-full border rounded-lg p-2 bg-slate-50 outline-none">
+                        <option value="SM">Station Master (SM)</option>
+                        <option value="PM8">Pointsman (8 HRS)</option>
+                        <option value="PM12">Pointsman (12 HRS)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">Rest Day</label>
+                    <select id="restDay" onchange="generateFortnight()" class="w-full border rounded-lg p-2 bg-slate-50">
+                        <option value="0">Sunday</option><option value="1">Monday</option>
+                        <option value="2" selected>Tuesday</option><option value="3">Wednesday</option>
+                        <option value="4">Thursday</option><option value="5">Friday</option>
+                        <option value="6">Saturday</option>
+                    </select>
+                </div>
+                <div class="lg:col-span-2 grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Year</label>
+                        <select id="year" onchange="updateDays()" class="w-full border rounded-lg p-2 bg-slate-50">
+                            <option value="2025">2025</option><option value="2026" selected>2026</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Month</label>
+                        <select id="month" onchange="updateDays()" class="w-full border rounded-lg p-2 bg-slate-50">
+                            <option value="0">Jan</option><option value="1">Feb</option><option value="2">Mar</option><option value="3">Apr</option><option value="4">May</option><option value="5">Jun</option><option value="6">Jul</option><option value="7">Aug</option><option value="8">Sep</option><option value="9">Oct</option><option value="10">Nov</option><option value="11">Dec</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Day</label>
+                        <select id="day" onchange="generateFortnight()" class="w-full border rounded-lg p-2 bg-slate-50"></select>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="scheduleContainer" class="hidden mt-6 bg-white rounded-xl shadow-lg overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 text-xs font-bold text-slate-500 uppercase">
+                        <tr>
+                            <th class="p-4">Date</th>
+                            <th class="p-4">Duty Toggles</th>
+                            <th class="p-4 text-right">Hours</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scheduleBody"></tbody>
+                    <tfoot class="bg-slate-100">
+                        <tr>
+                            <td colspan="2" class="p-4 font-bold text-slate-900">Fortnightly Total</td>
+                            <td id="totalHours" class="p-4 font-bold text-slate-900 text-right text-xl">0</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div id="summaryBox" class="p-6 border-t bg-slate-50 hidden">
+                <div id="crEligibilityBox" class="p-4 rounded-lg bg-purple-600 text-white hidden flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                    <div>
+                        <span class="text-xs uppercase font-bold opacity-80 block mb-1">Eligible CR Dates</span>
+                        <div id="crText" class="text-base font-bold flex flex-col gap-1"></div>
+                    </div>
+                    <div id="extraVal" class="text-right text-sm font-mono bg-purple-700 px-3 py-1 rounded self-start md:self-auto"></div>
+                </div>
+                <div id="restStatus" class="mt-4 text-sm text-slate-500 font-medium text-center"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const ANCHOR_DATE = new Date(2025, 11, 28);
+        const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const CYCLE = ['D', 'MN', 'O'];
+        const SHIFT_HOURS = { 
+            'SM': {'D': 10, 'N': 4, 'M': 4, 'O': 6, 'MN': 8, 'L': 8, 'CR': 0, 'REST': 0},
+            'PM12': {'D': 12, 'N': 4, 'O': 8, 'ON': 12, 'L': 8, 'CR': 0, 'REST': 0}
+        };
+
+        function updateDays() {
+            const y = document.getElementById('year').value, m = document.getElementById('month').value, dSel = document.getElementById('day');
+            const days = new Date(y, parseInt(m) + 1, 0).getDate();
+            const cur = dSel.value; dSel.innerHTML = '';
+            for (let i = 1; i <= days; i++) {
+                const opt = document.createElement('option'); opt.value = i; opt.textContent = i;
+                if (i == cur) opt.selected = true; dSel.appendChild(opt);
+            }
+            generateFortnight();
+        }
+
+        let currentSchedule = [];
+
+        function generateFortnight() {
+            const desig = document.getElementById('designation').value;
+            const y = parseInt(document.getElementById('year').value), m = parseInt(document.getElementById('month').value), 
+                  d = parseInt(document.getElementById('day').value || 1), rdIdx = parseInt(document.getElementById('restDay').value);
+            
+            const selDate = new Date(y, m, d);
+            const diff = Math.floor((selDate - ANCHOR_DATE) / (1000 * 60 * 60 * 24));
+            const start = new Date(ANCHOR_DATE); start.setDate(start.getDate() + (Math.floor(diff / 14) * 14));
+            
+            const basis = (desig === 'PM12') ? 120 : 96;
+            document.getElementById('basisLabel').textContent = `Operating on ${basis}h Basis`;
+
+            const tbody = document.getElementById('scheduleBody'); tbody.innerHTML = '';
+            currentSchedule = [];
+
+            for (let i = 0; i < 14; i++) {
+                const date = new Date(start); date.setDate(date.getDate() + i);
+                const isRD = date.getDay() === rdIdx;
+                
+                let sug = [];
+                if (desig !== 'PM12') {
+                    if (isRD) sug = ['REST'];
+                    else {
+                        let lastRD = new Date(date); while(lastRD.getDay() !== rdIdx) lastRD.setDate(lastRD.getDate() - 1);
+                        sug = [CYCLE[(Math.round((date - lastRD)/86400000) - 1) % 3]];
+                    }
+                }
+
+                const options = (desig === 'PM12') ? ['D','N','O','ON','CR','L','REST'] : ['D','N','O','M','MN','CR','L','REST'];
+
+                const row = document.createElement('tr'); row.id = `row-${i}`;
+                row.className = "border-b border-slate-50 hover:bg-slate-50 transition-colors";
+                row.innerHTML = `<td class="p-4"><div class="flex flex-col"><span class="text-[10px] text-slate-400 uppercase">${DAY_NAMES[date.getDay()]}</span><span class="font-medium">${date.getDate()} ${date.toLocaleString('default',{month:'short'})}</span><div id="label-${i}" class="mt-1"></div></div></td>
+                    <td class="p-4 flex flex-wrap gap-1">${options.map(o => `<button onclick="toggleShift(${i},'${o}')" id="btn-${i}-${o}" class="px-2 py-1 text-[10px] font-bold border rounded bg-white text-slate-600 transition-all">${o}</button>`).join('')}</td>
+                    <td class="p-4 text-right font-mono text-slate-600" id="hours-${i}">0</td>`;
+                
+                tbody.appendChild(row);
+                currentSchedule.push({ date, activeShifts: [], suggestedShifts: sug, hours: 0, effectiveHours: 0, suggestedHours: 0, isRD, isManual: (desig === 'PM12') });
+                updateRowUI(i);
+            }
+            document.getElementById('scheduleContainer').classList.remove('hidden');
+            document.getElementById('summaryBox').classList.remove('hidden');
+            calculateTotal();
+        }
+
+        function getHours(shifts, desig) {
+            let t = 0; 
+            const key = (desig === 'PM12') ? 'PM12' : 'SM';
+            const hasN = shifts.includes('N') || shifts.includes('MN') || shifts.includes('ON');
+            shifts.forEach(s => t += (s === 'L' && hasN) ? 4 : (SHIFT_HOURS[key][s] || 0)); 
+            return t;
+        }
+
+        function updateRowUI(idx) {
+            const desig = document.getElementById('designation').value;
+            const day = currentSchedule[idx], row = document.getElementById(`row-${idx}`), lbl = document.getElementById(`label-${idx}`);
+            document.querySelectorAll(`[id^="btn-${idx}-"]`).forEach(b => b.classList.remove('duty-btn-active'));
+            row.classList.remove('highlight-cr');
+            
+            if (day.isManual) {
+                row.className = "border-b border-slate-50 hover:bg-slate-50 transition-colors";
+                day.activeShifts.forEach(s => {
+                    const el = document.getElementById(`btn-${idx}-${s}`);
+                    if(el) el.classList.add('duty-btn-active');
+                });
+                lbl.innerHTML = day.activeShifts.length ? `<span class="duty-label">${day.activeShifts.sort().join('+')}</span>` : '';
+            } else {
+                row.className = "border-b border-slate-50 hover:bg-slate-50 transition-colors row-suggested";
+                lbl.innerHTML = `<span class="suggested-label">${day.suggestedShifts.join('+')}</span>`;
+            }
+            
+            const rawHours = getHours(day.isManual ? day.activeShifts : day.suggestedShifts, desig);
+            day.suggestedHours = getHours(day.suggestedShifts, desig);
+            day.hours = rawHours;
+
+            const hoursCell = document.getElementById(`hours-${idx}`);
+            // Rule: Even if there is 14hrs worked on rest day, accountable extra hrs is only 10. Only for rest days.
+            if (day.isRD && rawHours > 10 && desig !== 'PM12') {
+                day.effectiveHours = 10;
+                hoursCell.innerHTML = `<span class="text-slate-900 font-bold">10</span> <span class="text-[10px] text-amber-600 block leading-tight font-medium">(Capped from ${rawHours}h)</span>`;
+            } else {
+                day.effectiveHours = rawHours;
+                hoursCell.textContent = rawHours;
+            }
+        }
+
+        window.toggleShift = function(idx, type) {
+            const d = currentSchedule[idx];
+            if (!d.isManual) { d.isManual = true; d.activeShifts = [type]; }
+            else {
+                if (d.activeShifts.includes(type)) { 
+                    d.activeShifts = d.activeShifts.filter(s => s !== type); 
+                    if (!d.activeShifts.length && document.getElementById('designation').value !== 'PM12') d.isManual = false; 
+                }
+                else { 
+                    if ((type === 'L' && d.activeShifts.includes('D')) || (type === 'D' && d.activeShifts.includes('L'))) return; 
+                    d.activeShifts.push(type); 
+                }
+            }
+            updateRowUI(idx); calculateTotal();
+        }
+
+        function calculateTotal() {
+            const desig = document.getElementById('designation').value;
+            const total = currentSchedule.reduce((s, d) => s + d.effectiveHours, 0);
+            const basis = (desig === 'PM12') ? 120 : 96;
+            const extra = total - basis;
+            
+            document.getElementById('totalHours').textContent = total + " Hrs";
+            
+            // Clear prior visual highlights
+            document.querySelectorAll('tr').forEach(tr => tr.classList.remove('highlight-cr'));
+            
+            const crBox = document.getElementById('crEligibilityBox');
+            const crTextContainer = document.getElementById('crText');
+            crTextContainer.innerHTML = ''; 
+
+            let selectedIndices = [];
+
+            if (extra >= 6) {
+                if (desig === 'PM12') {
+                    let maxD = -1, elIdx = -1;
+                    currentSchedule.forEach((d, i) => {
+                        const diff = Math.abs(d.effectiveHours - d.suggestedHours);
+                        if (diff > maxD) { maxD = diff; elIdx = i; }
+                    });
+                    if (elIdx !== -1) selectedIndices.push(elIdx);
+                } else {
+                    const targetDatesCount = Math.floor(extra / 8); 
+
+                    // Priority 1: Rest day where D or O was worked
+                    currentSchedule.forEach((d, i) => {
+                        if (d.isRD && d.effectiveHours > 0 && (d.activeShifts.includes('D') || d.activeShifts.includes('O'))) {
+                            if (selectedIndices.length < targetDatesCount && !selectedIndices.includes(i)) {
+                                selectedIndices.push(i);
+                            }
+                        }
+                    });
+
+                    // Priority 2: Shifts exceeding 10 hours of duty
+                    currentSchedule.forEach((d, i) => {
+                        if (d.effectiveHours > 10) {
+                            if (selectedIndices.length < targetDatesCount && !selectedIndices.includes(i)) {
+                                selectedIndices.push(i);
+                            }
+                        }
+                    });
+
+                    // Priority 3: Fallback based on remaining maximum deviation
+                    while (selectedIndices.length < targetDatesCount) {
+                        let maxD = -1, bestIdx = -1;
+                        currentSchedule.forEach((d, i) => {
+                            if (!selectedIndices.includes(i)) {
+                                const diff = Math.abs(d.effectiveHours - d.suggestedHours);
+                                if (diff > maxD) {
+                                    maxD = diff;
+                                    bestIdx = i;
+                                }
+                            }
+                        });
+                        if (bestIdx !== -1 && maxD >= 0) {
+                            selectedIndices.push(bestIdx);
+                        } else {
+                            break; 
+                        }
+                    }
+                }
+            }
+
+            if (extra >= 6) {
+                crBox.classList.remove('hidden');
+                
+                if (desig === 'PM12') {
+                    if (selectedIndices.length > 0) {
+                        const d = currentSchedule[selectedIndices[0]];
+                        crTextContainer.innerHTML = `<span>1. ${d.date.toDateString()}</span>`;
+                        document.getElementById(`row-${selectedIndices[0]}`).classList.add('highlight-cr');
+                    }
+                } else {
+                    const crCount = Math.floor(extra / 8);
+                    const remainder = extra % 8;
+
+                    selectedIndices.forEach((idx, order) => {
+                        const day = currentSchedule[idx];
+                        let labelText = `CR Date ${order + 1}: ${day.date.toDateString()}`;
+                        
+                        if (day.isRD && day.effectiveHours > 0) {
+                            labelText += " <span class='text-[10px] bg-purple-700 text-purple-100 px-1.5 py-0.5 rounded ml-1 font-bold'>Rest Day Work</span>";
+                        } else if (day.effectiveHours > 10) {
+                            labelText += " <span class='text-[10px] bg-purple-800 text-purple-100 px-1.5 py-0.5 rounded ml-1 font-bold'>Overtime (>10h)</span>";
+                        }
+                        
+                        const item = document.createElement('span');
+                        item.innerHTML = labelText;
+                        crTextContainer.appendChild(item);
+                        
+                        document.getElementById(`row-${idx}`).classList.add('highlight-cr');
+                    });
+
+                    let summaryString = `${crCount} CR`;
+                    if (remainder === 4) {
+                        summaryString += " and extra 4 hrs";
+                    } else if (remainder === 6) {
+                        summaryString += " and extra 6 hrs";
+                    } else if (remainder > 0 && remainder < 4) {
+                        summaryString += ` (remainder ${remainder} hrs left over)`;
+                    }
+
+                    if (crCount === 0 && (remainder === 4 || remainder === 6)) {
+                        const item = document.createElement('span');
+                        item.className = "text-yellow-200 text-xs italic";
+                        item.textContent = "No full CR (8h block) yet, but you have eligible partial OT logged.";
+                        crTextContainer.appendChild(item);
+                    }
+                    
+                    const helper = document.createElement('span');
+                    helper.className = "text-xs font-normal opacity-85 block mt-2 border-t border-purple-500 pt-2";
+                    helper.textContent = `Total calculation equivalent: ${summaryString}`;
+                    crTextContainer.appendChild(helper);
+                }
+
+                document.getElementById('extraVal').textContent = `OT: +${extra.toFixed(1)}h`;
+            } else { 
+                crBox.classList.add('hidden'); 
+            }
+            
+            const leaveTotal = currentSchedule.filter(d=>d.isManual?d.activeShifts.includes('L'):d.suggestedShifts.includes('L')).length;
+            document.getElementById('restStatus').textContent = `Fortnight Stats: ${leaveTotal} Leave utilized. Total Fortnite Hours: ${total}h.`;
+        }
+        
+        updateDays();
+    </script>
+</body>
+</html>
+
+```
